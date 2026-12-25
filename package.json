@@ -1,0 +1,83 @@
+{
+  "name": "pano-stitcher",
+  "productName": "Pano",
+  "description": "An offline panorama editor for Windows and macOS",
+  "version": "1.0.0",
+  "author": "Pano contributors",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test:desktop": "electron tests/desktop.cjs",
+    "test": "node --test tests/engine.test.cjs tests/formats.test.cjs tests/projections.test.cjs",
+    "build": "electron-builder --publish never",
+    "build:windows": "electron-builder --win --x64 --publish never",
+    "build:mac": "electron-builder --mac --universal --publish never",
+    "benchmark": "node tests/benchmark.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "studio.pano.stitcher",
+    "publish": null,
+    "toolsets": {
+      "nsis": "1.2.1"
+    },
+    "files": [
+      "index.html",
+      "app/*.js",
+      "app/style.css",
+      "app/mark.svg",
+      "desktop/main.cjs",
+      "desktop/icon.png"
+    ],
+    "extraResources": [
+      "LICENSE",
+      "THIRD_PARTY.md",
+      "app/RAW-NOTICES.txt"
+    ],
+    "win": {
+      "icon": "desktop/icon.png",
+      "signExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "Pano-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "differentialPackage": false
+    },
+    "mac": {
+      "icon": "desktop/icon.icns",
+      "category": "public.app-category.photography",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "Pano-${version}-macOS.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false
+    }
+  }
+}

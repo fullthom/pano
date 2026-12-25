@@ -1,0 +1,5 @@
+app/libraw.js
+dist
+node_modules
+test-results
+.scratch

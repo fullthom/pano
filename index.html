@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Pano — Panorama Stitcher</title>
+    <link rel="icon" href="app/mark.svg" />
+    <link rel="stylesheet" href="app/style.css" />
+    <script defer src="app/alignment.js"></script>
+    <script defer src="app/projections.js"></script>
+    <script defer src="app/render.js"></script>
+    <script defer src="app/fuller.js"></script>
+    <script defer src="app/scanner.js"></script>
+    <script defer src="app/libraw.js"></script>
+    <script defer src="app/tiff.js"></script>
+    <script defer src="app/formats.js"></script>
+    <script defer src="app/worker.js"></script>
+    <script defer src="app/interface.js"></script>
+    <script defer src="app/folder.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="app/mark.svg" width="34" height="34" alt="" />Pano</div>
+      <span class="divider"></span>
+      <div class="project">
+        <button id="project" class="quiet" aria-expanded="false" aria-controls="projectMenu">
+          <span id="name">Untitled panorama</span><i data-icon="down"></i>
+        </button>
+        <div id="projectMenu" class="popover" hidden>
+          <button id="new"><i data-icon="new"></i>New panorama</button>
+          <button id="rename"><i data-icon="pencil"></i>Rename panorama</button>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <div class="group history">
+        <button class="icon" id="undo" title="Undo (Ctrl/Cmd Z)" aria-label="Undo" disabled>
+          <i data-icon="undo"></i>
+        </button>
+        <button class="icon" id="redo" title="Redo (Ctrl/Cmd Shift Z)" aria-label="Redo" disabled>
+          <i data-icon="redo"></i>
+        </button>
+      </div>
+      <span class="divider"></span>
+      <button
+        id="scan"
+        class="quiet"
+        title="Find panoramas in a folder and its subfolders"
+        aria-label="Scan folder"
+      >
+        <i data-icon="folder"></i><span>Scan folder</span>
+      </button>
+      <input type="file" webkitdirectory multiple hidden id="folder" />
+      <button
+        id="import"
+        class="secondary"
+        title="Open JPEG, PNG, TIFF, DNG, camera RAW, WebP, BMP or AVIF photos"
+      >
+        <i data-icon="addImage"></i>Import photos
+      </button>
+      <button id="export" class="primary" disabled><i data-icon="export"></i>Export</button>
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/bmp,image/tiff,.tif,.tiff"
+        multiple
+        id="files"
+        hidden
+      />
+    </header>
+    <main>
+      <section id="workspace" aria-label="Panorama editor">
+        <div id="stage">
+          <div id="viewport" hidden>
+            <div id="picture">
+              <canvas id="panorama" aria-label="Stitched panorama preview"></canvas>
+              <div id="grid" hidden></div>
+              <div id="cropBox" hidden>
+                <b data-at="nw"></b><b data-at="ne"></b><b data-at="sw"></b><b data-at="se"></b>
+              </div>
+            </div>
+          </div>
+          <div id="tools" hidden>
+            <div class="report">
+              <i data-icon="checkCircle"></i><span id="aligned"></span><span class="dot"></span
+              ><span id="arrangement"></span><span class="dot"></span><span id="dimensions"></span>
+            </div>
+            <div class="group">
+              <button
+                id="toggleGrid"
+                class="icon"
+                title="Toggle grid (G)"
+                aria-label="Toggle grid"
+                aria-pressed="false"
+              >
+                <i data-icon="grid"></i>
+              </button>
+              <button id="crop" class="icon" title="Crop (C)" aria-label="Crop" aria-pressed="false">
+                <i data-icon="crop"></i>
+              </button>
+              <button
+                id="focus"
+                class="icon"
+                title="Toggle large preview (F)"
+                aria-label="Toggle large preview"
+                aria-pressed="false"
+              >
+                <i data-icon="expand"></i>
+              </button>
+            </div>
+          </div>
+          <div id="zoomTools" class="floating" hidden>
+            <select id="moveTarget" aria-label="Drag tool" title="Drag on the panorama to rotate the selected images. Shift-drag pans the preview.">
+              <option value="-1">Move panorama</option>
+              <option value="pan">Pan view</option>
+            </select>
+            <button class="quiet" id="reframe" title="Resize the canvas to show the moved photos" hidden>Fit content</button>
+            <span class="divider"></span>
+            <button class="icon" id="minus" title="Zoom out (−)" aria-label="Zoom out">
+              <i data-icon="minus"></i>
+            </button>
+            <button id="zoom" class="quiet" title="Actual size">100%</button>
+            <button class="icon" id="plus" title="Zoom in (+)" aria-label="Zoom in">
+              <i data-icon="plus"></i>
+            </button>
+            <span class="divider"></span>
+            <button class="quiet" id="fit" title="Fit to window (0)"><i data-icon="fit"></i>Fit</button>
+          </div>
+          <div id="cropTools" class="floating" hidden>
+            <button class="quiet" id="clearCrop">Reset crop</button>
+            <button class="quiet" id="cancelCrop">Cancel</button>
+            <button class="primary" id="applyCrop"><i data-icon="check"></i>Apply crop</button>
+          </div>
+          <div id="empty" hidden>
+            <i data-icon="images"></i>
+            <h1 id="messageTitle">Drop overlapping photos here</h1>
+            <p id="message"></p>
+            <div class="group">
+              <button class="secondary" id="retry" hidden>Retry</button>
+              <button class="primary" id="choose">
+                <i data-icon="plus"></i><span>Choose photos</span>
+              </button>
+            </div>
+          </div>
+          <div id="busy" hidden>
+            <div>
+              <span class="spinner"></span>
+              <h2 id="operation" role="status">Finding details</h2>
+              <progress id="progress" max="1" value="0"></progress
+              ><button id="stop" class="quiet">Cancel</button>
+            </div>
+          </div>
+          <div id="toast" role="status" hidden></div>
+        </div>
+        <div id="strip">
+          <div class="heading">
+            <h2>Source photos <span id="count">0</span></h2>
+            <div class="group" id="layoutTools">
+              <label for="layout"><i data-icon="grid"></i>Layout</label>
+              <select
+                id="layout"
+                aria-label="Photo layout"
+                title="Auto works in any order. Fixed grids use the numbered photo order, row by row."
+              ></select>
+              <label
+                id="snakeRow"
+                title="Alternate the direction of each row in the numbered sequence"
+                hidden
+              >
+                <input type="checkbox" id="snake" />Zigzag
+              </label>
+            </div>
+            <button id="clear" class="quiet"><i data-icon="trash"></i>Clear all</button>
+          </div>
+          <div id="photos"></div>
+        </div>
+      </section>
+      <aside>
+        <div class="heading">
+          <h2><i data-icon="sliders"></i>Adjustments</h2>
+          <button class="quiet" id="reset" title="Reset all adjustments">
+            <i data-icon="reset"></i>Reset
+          </button>
+        </div>
+        <fieldset id="settings" disabled>
+          <section>
+            <h3>Projection</h3>
+            <select id="projection" aria-label="All projections">
+              <optgroup label="Panorama">
+                <option value="spherical">Spherical · Equirectangular</option>
+                <option value="cylindrical">Cylindrical</option>
+                <option value="mercator">Mercator</option>
+                <option value="miller">Miller cylindrical</option>
+                <option value="architectural">Architectural</option>
+              </optgroup>
+              <optgroup label="Perspective">
+                <option value="planar">Planar · Rectilinear</option>
+                <option value="panini">Panini · Vedutismo</option>
+                <option value="biplane">Biplane</option>
+                <option value="triplane">Triplane</option>
+              </optgroup>
+              <optgroup label="Fisheye">
+                <option value="fisheye">Equidistant fisheye</option>
+                <option value="circular">Circular fisheye · 180°</option>
+                <option value="equisolid">Equisolid · Lambert azimuthal</option>
+                <option value="stereographic">Stereographic</option>
+                <option value="planet">Little planet</option>
+                <option value="orthographic">Orthographic</option>
+                <option value="thoby">Thoby fisheye</option>
+              </optgroup>
+              <optgroup label="Equal area">
+                <option value="lambert">Lambert cylindrical</option>
+                <option value="sinusoidal">Sinusoidal</option>
+                <option value="albers">Albers conic</option>
+                <option value="hammer">Hammer–Aitoff</option>
+              </optgroup>
+              <optgroup label="Faceted">
+                <option value="dymaxion">Dymaxion (Fuller)</option>
+                <option value="cubemap">Cube cross</option>
+              </optgroup>
+            </select>
+            <div class="projections" role="group" aria-label="Projection">
+              <button data-projection="spherical" aria-pressed="true">
+                <svg viewBox="0 0 64 44">
+                  <g transform="translate(32 22)">
+                    <circle r="19" />
+                    <ellipse rx="9" ry="19" />
+                    <path d="M-19 0H19M0-19V19M-16-10Q0-4 16-10M-16 10Q0 4 16 10" />
+                  </g></svg
+                >Spherical
+              </button>
+              <button data-projection="cylindrical" aria-pressed="false">
+                <svg viewBox="0 0 64 44">
+                  <ellipse cx="32" cy="8" rx="20" ry="5" />
+                  <path
+                    d="M12 8V35C12 42 52 42 52 35V8M12 17C12 24 52 24 52 17M12 26C12 33 52 33 52 26M32 13V40M21 12V39M43 12V39"
+                  /></svg
+                >Cylindrical
+              </button>
+              <button
+                data-projection="mercator"
+                aria-pressed="false"
+                title="Preserve local angles across wide views"
+              >
+                <svg viewBox="0 0 64 44">
+                  <path d="M9 4H55V40H9ZM20 4V40M32 4V40M44 4V40M9 15H55M9 22H55M9 29H55" /></svg
+                >Mercator
+              </button>
+              <button
+                data-projection="planar"
+                aria-pressed="false"
+                title="Keep straight lines straight in narrower views"
+              >
+                <svg viewBox="0 0 64 44">
+                  <path d="M7 5L57 12V32L7 39ZM7 16L57 19M7 28L57 25M28 8V36M44 10V34" /></svg
+                >Planar
+              </button>
+              <button
+                data-projection="stereographic"
+                aria-pressed="false"
+                title="Preserve local shapes with curved edges"
+              >
+                <svg viewBox="0 0 64 44">
+                  <g transform="translate(32 22)">
+                    <circle r="19" />
+                    <path
+                      d="M0 -19V19M-19 0H19M0-19C-20-12 -20 12 0 19M0-19C20-12 20 12 0 19M-19 0C-12-11 12-11 19 0M-19 0C-12 11 12 11 19 0"
+                    />
+                  </g></svg
+                >Stereographic
+              </button>
+              <button
+                data-projection="orthographic"
+                aria-pressed="false"
+                title="Compress the edges onto a globe"
+              >
+                <svg viewBox="0 0 64 44">
+                  <g transform="translate(32 22)">
+                    <circle r="19" />
+                    <ellipse rx="15.5" ry="19" />
+                    <ellipse rx="8" ry="19" />
+                    <path d="M0-19V19M-19 0H19M-17-8H17M-17 8H17M-12-15H12M-12 15H12" />
+                  </g></svg
+                >Orthographic
+              </button>
+              <button
+                data-projection="dymaxion"
+                aria-pressed="false"
+                title="Dymaxion (Fuller) unfolds the panorama onto 20 triangular faces. Press G to show folds."
+              >
+                <svg viewBox="0 0 66 36">
+                  <path
+                    d="M3 12L9 2 15 12 21 2 27 12 33 2 39 12 45 2 51 12 57 2 63 12H3L9 23H69M9 23L15 12 21 23 27 12 33 23 39 12 45 23 51 12 57 23 63 12 69 23 63 34 57 23 51 34 45 23 39 34 33 23 27 34 21 23 15 34 9 23"
+                    transform="translate(-1 0) scale(.94 1)"
+                  />
+                </svg>
+                Dymaxion
+              </button>
+              <button
+                data-projection="fisheye"
+                aria-pressed="false"
+                title="Equidistant fisheye. Increase Extra bend to exaggerate the curved edges."
+              >
+                <svg viewBox="0 0 64 44" aria-hidden="true">
+                  <circle cx="32" cy="22" r="19" />
+                  <path d="M13 22H51M32 3V41M17 10Q32 16 47 10M17 34Q32 28 47 34M22 6Q12 22 22 38M42 6Q52 22 42 38" />
+                </svg>
+                Fisheye
+              </button>
+            </div>
+            <label id="axisRow">Axis
+              <select id="axis">
+                <option value="auto">Auto</option>
+                <option value="horizontal">Horizontal</option>
+                <option value="vertical">Vertical · Transverse</option>
+              </select>
+            </label>
+            <div id="paniniRow" hidden></div>
+            <div id="bendRow" hidden></div>
+            <label class="switch" id="netRow" hidden>Full net<input type="checkbox" id="fullNet" role="switch" /><span></span></label>
+            <button class="quiet" id="resetMoves" hidden>Reset image positions</button>
+          </section>
+          <section>
+            <h3>Geometry</h3>
+            <div id="geometry"></div>
+          </section>
+          <section>
+            <h3>Blending</h3>
+            <div id="feather"></div>
+            <label class="switch"
+              >Match exposure<input type="checkbox" id="exposure" role="switch" checked /><span></span
+            ></label>
+          </section>
+          <section>
+            <h3>Edges</h3>
+            <div id="edges" role="radiogroup" aria-label="Edge treatment">
+              <label title="Trim to the largest rectangle with no gaps"
+                ><i data-icon="crop"></i>Auto crop<input type="radio" name="edges" value="crop" checked
+              /></label>
+              <label title="Mirror nearby pixels into empty borders"
+                ><i data-icon="fill"></i>Expand &amp; fill<input type="radio" name="edges" value="fill"
+              /></label>
+              <label title="Leave empty areas transparent for PNG or TIFF"
+                ><i data-icon="transparent"></i>Keep transparent<input
+                  type="radio"
+                  name="edges"
+                  value="transparent"
+              /></label>
+            </div>
+          </section>
+        </fieldset>
+      </aside>
+    </main>
+    <div id="drop" hidden>
+      <div><i data-icon="addImage"></i><strong>Drop to import photos</strong></div>
+    </div>
+    <dialog id="scanDialog" aria-labelledby="scanTitle">
+      <div class="heading">
+        <h2 id="scanTitle">Scan folder</h2>
+        <button class="icon close" aria-label="Close scan"><i data-icon="x"></i></button>
+      </div>
+      <p id="scanSummary" role="status"></p>
+      <progress id="scanProgress" max="1" value="0" aria-label="Scanning photos"></progress>
+      <div id="groups"></div>
+      <p id="scanHint"></p>
+      <div class="actions">
+        <button id="forgetScan" class="quiet">Clear results</button>
+        <button id="stopScan" class="secondary">Cancel scan</button>
+        <button id="chooseFolder" class="secondary">
+          <i data-icon="folder"></i>Choose another folder
+        </button>
+      </div>
+    </dialog>
+    <dialog id="exportDialog">
+      <form id="exportForm">
+        <div class="heading">
+          <h2>Export panorama</h2>
+          <button class="icon close" aria-label="Close" type="button"><i data-icon="x"></i></button>
+        </div>
+        <canvas id="proof"></canvas>
+        <label
+          >File name<input type="text" id="filename" required maxlength="120" autocomplete="off"
+        /></label>
+        <div class="columns">
+          <label
+            >Format<select id="format">
+              <option value="image/jpeg">JPEG</option>
+              <option value="image/png">PNG</option>
+              <option value="image/tiff">TIFF · 16-bit</option>
+              <option value="image/x-adobe-dng">DNG · 16-bit linear</option>
+            </select></label
+          >
+          <label
+            >Size<select id="scale">
+              <option value="1">100%</option>
+              <option value="0.75">75%</option>
+              <option value="0.5">50%</option>
+              <option value="0.25">25%</option>
+            </select></label
+          >
+        </div>
+        <div id="qualityRow"></div>
+        <p id="formatNote" hidden></p>
+        <p id="outputSize"></p>
+        <div class="actions">
+          <button class="secondary close" type="button">Cancel</button
+          ><button class="primary" type="submit"><i data-icon="download"></i>Save panorama</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="renameDialog">
+      <form id="renameForm">
+        <h2>Rename panorama</h2>
+        <label
+          >Panorama name<input id="projectName" type="text" required maxlength="70" autocomplete="off"
+        /></label>
+        <div class="actions">
+          <button class="secondary close" type="button">Cancel</button
+          ><button class="primary" type="submit">Rename</button>
+        </div>
+      </form>
+    </dialog>
+    <script defer src="app/editor.js"></script>
+  </body>
+</html>

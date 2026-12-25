@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.icns binary
+app/libraw.js linguist-generated=true
